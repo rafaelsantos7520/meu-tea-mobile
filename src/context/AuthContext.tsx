@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { setAuthToken } from '@/api/client';
 import { getMeApi, loginApi, logoutApi, registerApi } from '@/api/endpoints';
 import { Child, User } from '@/api/types';
+import { registerForPushNotificationsAsync } from '@/utils/notifications';
 import { deleteSecureItem, getSecureItem, setSecureItem } from '@/utils/storage';
 
 const TOKEN_KEY = 'acolher_token';
@@ -93,6 +94,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
     };
   }, [syncUserState]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    registerForPushNotificationsAsync();
+  }, [user?.id]);
 
   const completeOnboarding = useCallback(async () => {
     await AsyncStorage.setItem(ONBOARDING_KEY, '1');

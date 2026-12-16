@@ -24,6 +24,7 @@ import { ScreenHeader } from '@/components/acolher/ScreenHeader';
 import { useAuth } from '@/context/AuthContext';
 import { colors, fonts, spacing } from '@/theme/tokens';
 import { parseIsoDate, toIsoDate } from '@/utils/date';
+import { scheduleLocalReminder } from '@/utils/notifications';
 
 const CATEGORY_OPTIONS: ChipOption<AppointmentCategory>[] = [
   { label: 'Terapia', value: 'therapy' },
@@ -178,6 +179,19 @@ export default function NewAppointmentScreen() {
       } else {
         await createAppointmentApi(activeChild.id, payload);
       }
+
+      if (!payload.is_recurring && payload.date) {
+        const [hourStr, minStr] = payload.time.split(':');
+        const target = parseIsoDate(payload.date);
+        target.setHours(Number(hourStr) || 0, Number(minStr) || 0, 0, 0);
+        const triggerDate = new Date(target.getTime() - payload.reminder_minutes * 60_000);
+        await scheduleLocalReminder({
+          title: `${payload.title} às ${payload.time}`,
+          body: payload.location_or_professional || 'Lembrete de compromisso agendado.',
+          triggerDate,
+        });
+      }
+
       router.back();
     } catch (err) {
       setError(extractApiError(err));

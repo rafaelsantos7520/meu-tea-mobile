@@ -375,3 +375,14 @@ export async function markNotificationReadApi(notificationId: number): Promise<A
 export async function markAllNotificationsReadApi(): Promise<void> {
   await apiClient.post('/notifications/mark-all-read');
 }
+
+export async function registerDeviceApi(payload: {
+  token: string;
+  platform: 'ios' | 'android' | 'web';
+}): Promise<void> {
+  await apiClient.post('/me/devices', payload);
+}
+
+export async function unregisterDeviceApi(token: string): Promise<void> {
+  await apiClient.delete(`/me/devices/${encodeURIComponent(token)}`);
+}
