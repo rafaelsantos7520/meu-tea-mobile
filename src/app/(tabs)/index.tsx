@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -20,9 +20,13 @@ import { AvatarCircle } from '@/components/acolher/AvatarCircle';
 import { Card } from '@/components/acolher/Card';
 import { EmptyState } from '@/components/acolher/EmptyState';
 import { FeedbackBanner } from '@/components/acolher/FeedbackBanner';
+import { SpotlightTour, TourStep } from '@/components/acolher/SpotlightTour';
 import { useAuth } from '@/context/AuthContext';
 import { colors, fonts, radius, spacing } from '@/theme/tokens';
 import { formatReminderLabel } from '@/utils/date';
+import { getSecureItem, setSecureItem } from '@/utils/storage';
+
+const HOME_TOUR_STORAGE_KEY = 'acolher_home_tour_v1';
 
 const TOPIC_LABELS: Record<string, string> = {
   'voce-sabia': 'Você sabia?',
@@ -38,6 +42,46 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tourVisible, setTourVisible] = useState(false);
+
+  const headerLeftRef = useRef<ComponentRef<typeof View> | null>(null);
+  const bellRef = useRef<ComponentRef<typeof View> | null>(null);
+  const appointmentsRef = useRef<ComponentRef<typeof View> | null>(null);
+  const healthRef = useRef<ComponentRef<typeof View> | null>(null);
+
+  const tourSteps = useMemo<TourStep[]>(
+    () => [
+      {
+        id: 'profile',
+        targetRef: headerLeftRef,
+        title: 'Perfil e dados da criança',
+        description:
+          'Toque aqui para acessar seu perfil, trocar de criança ou atualizar alergias e nível de suporte.',
+      },
+      {
+        id: 'notifications',
+        targetRef: bellRef,
+        title: 'Avisos e lembretes',
+        description:
+          'Aqui ficam os alertas de terapias, horários de medicação e novos conteúdos publicados.',
+      },
+      {
+        id: 'appointments',
+        targetRef: appointmentsRef,
+        title: 'Compromissos de hoje',
+        description:
+          'Veja as terapias e consultas do dia. Se estiver livre, você pode adicionar um novo horário direto daqui.',
+      },
+      {
+        id: 'health',
+        targetRef: healthRef,
+        title: 'Saúde e remédios',
+        description:
+          'Acompanhe as doses tomadas hoje, medidas de peso e altura e os exames salvos.',
+      },
+    ],
+    []
+  );
 
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
@@ -68,6 +112,24 @@ export default function HomeScreen() {
     }, [loadDashboard])
   );
 
+  useEffect(() => {
+    if (loading || !dashboard) return;
+    let active = true;
+    getSecureItem(HOME_TOUR_STORAGE_KEY).then((seen) => {
+      if (active && !seen) {
+        setTourVisible(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [loading, dashboard]);
+
+  const handleFinishTour = useCallback(() => {
+    setTourVisible(false);
+    setSecureItem(HOME_TOUR_STORAGE_KEY, '1');
+  }, []);
+
   const firstName = user?.name.split(' ')[0] ?? 'Responsável';
   const medSummary = dashboard?.medications_summary;
   const growth = dashboard?.growth_summary;
@@ -81,35 +143,49 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.header}>
-          <Pressable onPress={() => router.push('/profile')} style={styles.headerLeft}>
-            <AvatarCircle
-              name={activeChild?.name ?? firstName}
-              uri={activeChild?.photo_url}
-              size={48}
-            />
-            <View>
-              <Text style={styles.greeting}>Olá, {firstName}</Text>
-              <Text style={styles.childCaption}>
-                Rotina de {activeChild?.name ?? 'sua criança'}
-              </Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/notifications')}
-            style={styles.bellButton}
-          >
-            <MaterialIcons name="notifications" size={24} color={colors.onSurface} />
-            {(dashboard?.unread_notifications_count ?? 0) > 0 ? (
-              <View style={styles.bellBadge}>
-                <Text style={styles.bellBadgeText}>
-                  {dashboard!.unread_notifications_count > 9
-                    ? '9+'
-                    : dashboard!.unread_notifications_count}
+          <View ref={headerLeftRef} collapsable={false} style={styles.headerLeftWrap}>
+            <Pressable onPress={() => router.push('/profile')} style={styles.headerLeft}>
+              <AvatarCircle
+                name={activeChild?.name ?? firstName}
+                uri={activeChild?.photo_url}
+                size={48}
+              />
+              <View>
+                <Text style={styles.greeting}>Olá, {firstName}</Text>
+                <Text style={styles.childCaption}>
+                  Rotina de {activeChild?.name ?? 'sua criança'}
                 </Text>
               </View>
-            ) : null}
-          </Pressable>
+            </Pressable>
+          </View>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => setTourVisible(true)}
+              style={styles.bellButton}
+              accessibilityLabel="Ver tutorial da tela inicial"
+            >
+              <MaterialIcons name="help-outline" size={22} color={colors.primary} />
+            </Pressable>
+
+            <View ref={bellRef} collapsable={false}>
+              <Pressable
+                onPress={() => router.push('/notifications')}
+                style={styles.bellButton}
+              >
+                <MaterialIcons name="notifications" size={24} color={colors.onSurface} />
+                {(dashboard?.unread_notifications_count ?? 0) > 0 ? (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>
+                      {dashboard!.unread_notifications_count > 9
+                        ? '9+'
+                        : dashboard!.unread_notifications_count}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+          </View>
         </View>
 
         {error ? <FeedbackBanner message={error} tone="error" /> : null}
@@ -121,7 +197,7 @@ export default function HomeScreen() {
         ) : (
           <>
             {/* Compromissos de hoje */}
-            <View style={styles.section}>
+            <View ref={appointmentsRef} collapsable={false} style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Compromissos de hoje</Text>
                 <Pressable onPress={() => router.push('/(tabs)/agenda')}>
@@ -196,7 +272,7 @@ export default function HomeScreen() {
             </View>
 
             {/* Saúde e remédios */}
-            <View style={styles.section}>
+            <View ref={healthRef} collapsable={false} style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Saúde e remédios</Text>
                 <Pressable onPress={() => router.push('/(tabs)/health')}>
@@ -271,6 +347,12 @@ export default function HomeScreen() {
           </>
         )}
       </ScrollView>
+
+      <SpotlightTour
+        visible={tourVisible}
+        steps={tourSteps}
+        onFinish={handleFinishTour}
+      />
     </SafeAreaView>
   );
 }
@@ -288,11 +370,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  headerLeftWrap: {
+    flex: 1,
+  },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    flex: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   greeting: {
     fontFamily: fonts.headlineBold,

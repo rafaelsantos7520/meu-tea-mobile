@@ -4,9 +4,6 @@ import { Platform } from 'react-native';
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (configured) {
-    if (Platform.OS === 'web') {
-      return 'http://127.0.0.1:8000/api/v1';
-    }
     return configured.replace(/\/+$/, '');
   }
 
